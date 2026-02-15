@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zero-Shot · Config Validator</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Clash+Display:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* ── Reset & Vars ─────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:       #060608;
+  --surface:  #0d0d12;
+  --card:     #111118;
+  --border:   #1c1c2a;
+  --border2:  #252535;
+  --accent:   #39ff8c;
+  --accent-d: #00c862;
+  --warn:     #ffb830;
+  --err:      #ff4560;
+  --info:     #38bdf8;
+  --text:     #e2e2ee;
+  --muted:    #555570;
+  --muted2:   #888899;
+  --mono:     'JetBrains Mono', monospace;
+  --display:  'Clash Display', sans-serif;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── Animated grid bg ─────────────────────────── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(57,255,140,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(57,255,140,0.03) 1px, transparent 1px);
+  background-size: 56px 56px;
+  pointer-events: none; z-index: 0;
+  animation: gridShift 20s linear infinite;
+}
+@keyframes gridShift {
+  0%   { background-position: 0 0; }
+  100% { background-position: 56px 56px; }
+}
+
+/* Glow orbs */
+body::after {
+  content: '';
+  position: fixed;
+  top: -200px; left: -200px;
+  width: 600px; height: 600px;
+  background: radial-gradient(circle, rgba(57,255,140,0.06) 0%, transparent 70%);
+  pointer-events: none; z-index: 0;
+  animation: orbFloat 12s ease-in-out infinite alternate;
+}
+@keyframes orbFloat {
+  0%   { transform: translate(0, 0); }
+  100% { transform: translate(300px, 200px); }
+}
+
+.page { position: relative; z-index: 1; }
+
+/* ── Nav ──────────────────────────────────────── */
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 40px;
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(6,6,8,0.85);
+}
+
+.logo {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: #fff;
+  display: flex; align-items: center; gap: 10px;
+}
+.logo-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+  animation: pulse 2s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%,100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.6; transform: scale(0.8); }
+}
+
+.nav-badges {
+  display: flex; gap: 8px; align-items: center;
+}
+.nav-badge {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 3px;
+  border: 1px solid var(--border2);
+  color: var(--muted2);
+}
+.nav-badge.live {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(57,255,140,0.07);
+}
+
+/* ── Hero ─────────────────────────────────────── */
+.hero {
+  padding: 80px 40px 60px;
+  max-width: 900px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.hero-tag {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 11px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 24px;
+  padding: 6px 16px;
+  border: 1px solid rgba(57,255,140,0.25);
+  border-radius: 100px;
+  background: rgba(57,255,140,0.05);
+}
+
+h1 {
+  font-family: var(--display);
+  font-size: clamp(36px, 7vw, 72px);
+  font-weight: 700;
+  letter-spacing: -2px;
+  line-height: 1;
+  color: #fff;
+  margin-bottom: 20px;
+}
+h1 em {
+  font-style: normal;
+  color: var(--accent);
+  text-shadow: 0 0 40px rgba(57,255,140,0.4);
+}
+
+.hero-sub {
+  font-size: 14px;
+  color: var(--muted2);
+  line-height: 1.8;
+  max-width: 540px;
+  margin: 0 auto 16px;
+}
+
+.format-pills {
+  display: flex; justify-content: center;
+  flex-wrap: wrap; gap: 8px;
+  margin-top: 16px;
+}
+.pill {
+  font-size: 11px;
+  padding: 4px 12px;
+  border-radius: 100px;
+  background: var(--card);
+  border: 1px solid var(--border2);
+  color: var(--muted2);
+  letter-spacing: 1px;
+}
+
+/* ── Main layout ──────────────────────────────── */
+.main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 24px 80px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+@media (max-width: 768px) {
+  .main { grid-template-columns: 1fr; }
+  nav { padding: 16px 20px; }
+  .hero { padding: 48px 20px 40px; }
+}
+
+/* ── Panel ────────────────────────────────────── */
+.panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.panel-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center;
+  justify-content: space-between;
+}
+.panel-title {
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--muted2);
+  display: flex; align-items: center; gap: 8px;
+}
+.panel-title span { color: var(--accent); }
+
+/* ── Drop zone ────────────────────────────────── */
+.drop-zone {
+  padding: 40px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  border: 2px dashed var(--border2);
+  border-radius: 8px;
+  margin: 20px;
+  cursor: pointer;
+  transition: all 0.2s;
+  min-height: 180px;
+  text-align: center;
+  position: relative;
+}
+.drop-zone:hover, .drop-zone.dragover {
+  border-color: var(--accent);
+  background: rgba(57,255,140,0.04);
+}
+.drop-zone input[type=file] {
+  position: absolute; inset: 0;
+  opacity: 0; cursor: pointer; width: 100%; height: 100%;
+}
+
+.drop-icon {
+  width: 48px; height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--border2);
+  background: var(--surface);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px;
+  transition: all 0.2s;
+}
+.drop-zone:hover .drop-icon { border-color: var(--accent); background: rgba(57,255,140,0.08); }
+
+.drop-label {
+  font-size: 13px; color: var(--text);
+}
+.drop-sublabel { font-size: 11px; color: var(--muted); }
+
+/* ── OR divider ───────────────────────────────── */
+.or-divider {
+  display: flex; align-items: center; gap: 12px;
+  padding: 0 20px;
+  font-size: 11px; color: var(--muted);
+  letter-spacing: 2px; text-transform: uppercase;
+}
+.or-divider::before, .or-divider::after {
+  content: ''; flex: 1; height: 1px;
+  background: var(--border);
+}
+
+/* ── Textarea ─────────────────────────────────── */
+.paste-area {
+  margin: 12px 20px 20px;
+  position: relative;
+}
+.paste-area textarea {
+  width: 100%; height: 180px;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 14px;
+  resize: vertical;
+  line-height: 1.6;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.paste-area textarea:focus { border-color: var(--accent); }
+.paste-area textarea::placeholder { color: var(--muted); }
+
+/* File type selector */
+.type-select-row {
+  display: flex; gap: 8px; margin: 0 20px 12px;
+  flex-wrap: wrap;
+}
+.type-btn {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 1px;
+  padding: 5px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--border2);
+  background: transparent;
+  color: var(--muted2);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.type-btn:hover { border-color: var(--accent); color: var(--accent); }
+.type-btn.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700; }
+
+/* Validate button */
+.validate-btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: calc(100% - 40px);
+  margin: 0 20px 20px;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #000;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+  transition: all 0.18s;
+  letter-spacing: 0.5px;
+}
+.validate-btn:hover {
+  background: var(--accent-d);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 32px rgba(57,255,140,0.3);
+}
+.validate-btn:active { transform: translateY(0); }
+
+/* ── Results panel ────────────────────────────── */
+.result-empty {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  min-height: 420px; gap: 12px;
+  color: var(--muted);
+}
+.result-empty .icon { font-size: 36px; }
+.result-empty p { font-size: 12px; color: var(--muted); }
+
+/* Score ring */
+.score-block {
+  padding: 24px 20px 16px;
+  display: flex; align-items: center; gap: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.score-ring-wrap {
+  position: relative; flex-shrink: 0;
+  width: 80px; height: 80px;
+}
+.score-ring-wrap svg {
+  width: 80px; height: 80px;
+  transform: rotate(-90deg);
+}
+.score-ring-wrap .track {
+  fill: none; stroke: var(--border2);
+  stroke-width: 6;
+}
+.score-ring-wrap .fill {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1s ease, stroke 0.3s;
+}
+.score-center {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+}
+.score-num {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1;
+}
+.score-grade {
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.score-details { flex: 1; }
+.score-filename {
+  font-size: 13px; font-weight: 700; color: #fff;
+  margin-bottom: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 220px;
+}
+.score-meta { font-size: 11px; color: var(--muted2); line-height: 1.8; }
+
+.status-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11px; font-weight: 700;
+  padding: 4px 10px; border-radius: 4px;
+  letter-spacing: 1px; text-transform: uppercase;
+  margin-top: 8px;
+}
+.status-pass { background: rgba(57,255,140,0.12); color: var(--accent); }
+.status-fail { background: rgba(255,69,96,0.12); color: var(--err); }
+
+/* Issues list */
+.issues-list { padding: 0 20px 20px; }
+
+.issue-section-title {
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 16px 0 8px;
+  display: flex; align-items: center; gap: 8px;
+}
+.issue-section-title::after {
+  content: ''; flex: 1; height: 1px; background: var(--border);
+}
+
+.issue-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-bottom: 6px;
+  border-left: 3px solid transparent;
+  animation: slideIn 0.3s ease both;
+}
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(-8px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.issue-item.error  { border-left-color: var(--err); }
+.issue-item.warning { border-left-color: var(--warn); }
+
+.issue-msg { font-size: 12px; color: var(--text); line-height: 1.5; }
+.issue-loc {
+  font-size: 10px; color: var(--muted2);
+  margin-top: 2px;
+}
+.issue-fix {
+  font-size: 11px; color: var(--accent-d);
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  display: flex; align-items: flex-start; gap: 6px;
+}
+.issue-fix::before { content: '💡'; font-size: 11px; flex-shrink: 0; }
+
+.all-clear {
+  display: flex; flex-direction: column;
+  align-items: center; gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
+}
+.all-clear-icon {
+  font-size: 40px;
+  animation: bounceIn 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+@keyframes bounceIn {
+  0%,100% { transform: scale(1); }
+  50%      { transform: scale(1.2); }
+}
+.all-clear h3 {
+  font-family: var(--display);
+  font-size: 20px; color: var(--accent);
+}
+.all-clear p { font-size: 12px; color: var(--muted2); }
+
+/* ── Stats bar ────────────────────────────────── */
+.stats-bar {
+  max-width: 1100px;
+  margin: 0 auto 24px;
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+@media (max-width: 600px) {
+  .stats-bar { grid-template-columns: 1fr 1fr; }
+}
+
+.stat-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  display: flex; align-items: center; gap: 12px;
+}
+.stat-num {
+  font-family: var(--display);
+  font-size: 26px; font-weight: 700;
+  color: #fff; line-height: 1;
+}
+.stat-label { font-size: 10px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-top: 2px; }
+
+/* Copy / clear buttons */
+.btn-row {
+  display: flex; gap: 8px;
+}
+.icon-btn {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 5px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--border2);
+  background: transparent;
+  color: var(--muted2);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Sample loader */
+.samples-row {
+  padding: 0 20px 12px;
+}
+.samples-label { font-size: 10px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 8px; }
+.sample-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sample-chip {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--border2);
+  background: var(--surface);
+  color: var(--muted2);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.sample-chip:hover { border-color: var(--info); color: var(--info); }
+
+/* Scrollable results */
+.results-scroll {
+  max-height: 540px;
+  overflow-y: auto;
+}
+.results-scroll::-webkit-scrollbar { width: 4px; }
+.results-scroll::-webkit-scrollbar-track { background: transparent; }
+.results-scroll::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<!-- NAV -->
+<nav>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    Zero-Shot
+  </div>
+  <div class="nav-badges">
+    <span class="nav-badge live">● Live</span>
+    <span class="nav-badge">JSON</span>
+    <span class="nav-badge">YAML</span>
+    <span class="nav-badge">TOML</span>
+    <span class="nav-badge">ENV</span>
+    <span class="nav-badge">INI</span>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-tag">✦ Zero-Shot Config Validator</div>
+  <h1>Validate any config.<br><em>Instantly.</em></h1>
+  <p class="hero-sub">Paste or drop your configuration file. Get a structured diagnosis with errors, warnings, and fix suggestions — no setup required.</p>
+  <div class="format-pills">
+    <span class="pill">JSON</span>
+    <span class="pill">YAML</span>
+    <span class="pill">TOML</span>
+    <span class="pill">.ENV</span>
+    <span class="pill">INI / CFG</span>
+    <span class="pill">Auto-detect</span>
+  </div>
+</div>
+
+<!-- STATS BAR -->
+<div class="stats-bar">
+  <div class="stat-card">
+    <div>
+      <div class="stat-num" id="stat-validated">0</div>
+      <div class="stat-label">Validated</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div>
+      <div class="stat-num" id="stat-errors" style="color:var(--err)">0</div>
+      <div class="stat-label">Errors Found</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div>
+      <div class="stat-num" id="stat-warnings" style="color:var(--warn)">0</div>
+      <div class="stat-label">Warnings</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div>
+      <div class="stat-num" id="stat-score" style="color:var(--accent)">—</div>
+      <div class="stat-label">Last Score</div>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN PANELS -->
+<div class="main">
+
+  <!-- INPUT PANEL -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">// <span>Input</span></span>
+      <div class="btn-row">
+        <button class="icon-btn" onclick="clearAll()">Clear</button>
+      </div>
+    </div>
+
+    <!-- Drop zone -->
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" accept=".json,.yaml,.yml,.toml,.env,.ini,.cfg" onchange="handleFileInput(this)">
+      <div class="drop-icon">📁</div>
+      <div class="drop-label">Drop your config file here</div>
+      <div class="drop-sublabel">or click to browse</div>
+    </div>
+
+    <!-- OR -->
+    <div class="or-divider">or paste</div>
+
+    <!-- Type selector -->
+    <div style="padding:12px 20px 4px;">
+      <div class="samples-label">File type</div>
+      <div class="type-select-row" style="margin:0;">
+        <button class="type-btn active" data-type="auto" onclick="selectType(this)">Auto</button>
+        <button class="type-btn" data-type="json" onclick="selectType(this)">JSON</button>
+        <button class="type-btn" data-type="yaml" onclick="selectType(this)">YAML</button>
+        <button class="type-btn" data-type="toml" onclick="selectType(this)">TOML</button>
+        <button class="type-btn" data-type="env"  onclick="selectType(this)">.ENV</button>
+        <button class="type-btn" data-type="ini"  onclick="selectType(this)">INI</button>
+      </div>
+    </div>
+
+    <!-- Textarea -->
+    <div class="paste-area">
+      <textarea id="pasteInput" placeholder='Paste your config here...\n\n# Example YAML:\napp:\n  name: MyApp\n  debug: true\n  secret_key:'></textarea>
+    </div>
+
+    <!-- Sample loader -->
+    <div class="samples-row">
+      <div class="samples-label">Load a sample</div>
+      <div class="sample-chips">
+        <span class="sample-chip" onclick="loadSample('broken-yaml')">⚠ Broken YAML</span>
+        <span class="sample-chip" onclick="loadSample('broken-json')">⚠ Broken JSON</span>
+        <span class="sample-chip" onclick="loadSample('broken-env')">⚠ Broken ENV</span>
+        <span class="sample-chip" onclick="loadSample('clean-yaml')">✅ Clean YAML</span>
+        <span class="sample-chip" onclick="loadSample('clean-json')">✅ Clean JSON</span>
+      </div>
+    </div>
+
+    <!-- Validate button -->
+    <button class="validate-btn" onclick="runValidation()">
+      <span>▶ Run Validator</span>
+    </button>
+  </div>
+
+  <!-- OUTPUT PANEL -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">// <span>Report</span></span>
+      <div class="btn-row">
+        <button class="icon-btn" id="exportBtn" onclick="exportReport()" style="display:none">Export .txt</button>
+      </div>
+    </div>
+
+    <div id="resultArea">
+      <div class="result-empty">
+        <div class="icon">🔍</div>
+        <p>Paste a config or drop a file,<br>then click <strong>Run Validator</strong></p>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+</div><!-- /page -->
+
+<script>
+// ── State ──────────────────────────────────────
+let selectedType = 'auto';
+let currentFilename = 'pasted-config';
+let sessionStats = { validated: 0, errors: 0, warnings: 0, lastScore: null };
+
+const SENSITIVE = ['password','secret','token','api_key','apikey','private_key','secret_key','auth','credential','passwd'];
+
+// ── Samples ────────────────────────────────────
+const SAMPLES = {
+  'broken-yaml': {
+    type: 'yaml', name: 'broken_app.yaml',
+    content: `app:
+  name: MyWebApp
+  version: 2.0.0
+  debug: true
+  secret_key:
+  allowed_hosts:
+    - localhost
+    -
+
+database:
+  host: localhost
+  port: 5432
+  name: myapp_db
+  password: ""
+  ssl: null
+
+cache:
+  backend: redis
+  password: changeme`
+  },
+  'broken-json': {
+    type: 'json', name: 'broken_config.json',
+    content: `{
+  "app": {
+    "name": "MyApp",
+    "secret_key": null,
+    "port": 8080,
+    "debug": true
+  },
+  "database": {
+    "host": "localhost",
+    "password": "",
+    "ssl": null,
+    "name": "mydb"
+  },
+  "storage": {
+    "access_key": null,
+    "bucket": ""
+  }
+}`
+  },
+  'broken-env': {
+    type: 'env', name: '.env',
+    content: `DATABASE_URL=postgres://localhost:5432/mydb
+secret_key=abc
+API KEY=my-api-key
+DEBUG=
+DATABASE_URL=postgres://other:5432/mydb
+AWS_SECRET=`
+  },
+  'clean-yaml': {
+    type: 'yaml', name: 'clean_app.yaml',
+    content: `app:
+  name: MyWebApp
+  version: 2.0.0
+  debug: false
+  secret_key: "s3cr3t-k3y-abc123-xyz987"
+  allowed_hosts:
+    - localhost
+    - example.com
+
+database:
+  host: localhost
+  port: 5432
+  name: myapp_db
+  user: admin
+  password: "Str0ngP@ssw0rd!"
+  ssl: true
+
+cache:
+  backend: redis
+  host: localhost
+  port: 6379
+  ttl: 300`
+  },
+  'clean-json': {
+    type: 'json', name: 'clean_config.json',
+    content: `{
+  "app": {
+    "name": "MyApp",
+    "port": 8080,
+    "debug": false,
+    "secret_key": "very-long-secure-secret-key-here"
+  },
+  "database": {
+    "host": "localhost",
+    "port": 5432,
+    "name": "mydb",
+    "password": "Str0ngP@ssword!123"
+  }
+}`
+  }
+};
+
+function loadSample(key) {
+  const s = SAMPLES[key];
+  document.getElementById('pasteInput').value = s.content;
+  currentFilename = s.name;
+  document.querySelectorAll('.type-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.type === s.type);
+  });
+  selectedType = s.type;
+}
+
+// ── File drag-drop ─────────────────────────────
+const dz = document.getElementById('dropZone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) readFile(file);
+});
+
+function handleFileInput(input) {
+  if (input.files[0]) readFile(input.files[0]);
+}
+
+function readFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    document.getElementById('pasteInput').value = e.target.result;
+    currentFilename = file.name;
+    autoSelectType(file.name);
+  };
+  reader.readAsText(file);
+}
+
+function autoSelectType(filename) {
+  const ext = filename.split('.').pop().toLowerCase();
+  const name = filename.toLowerCase();
+  const map = { json:'json', yaml:'yaml', yml:'yaml', toml:'toml', env:'env', ini:'ini', cfg:'ini' };
+  const detected = name.startsWith('.env') ? 'env' : (map[ext] || 'auto');
+  document.querySelectorAll('.type-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.type === detected);
+  });
+  selectedType = detected;
+}
+
+function selectType(btn) {
+  document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedType = btn.dataset.type;
+}
+
+// ── Validation engine ──────────────────────────
+function isSensitive(key) {
+  const kl = key.toLowerCase();
+  return SENSITIVE.some(s => kl.includes(s));
+}
+
+function checkVal(key, val, path, errors, warnings) {
+  const full = path ? `${path}.${key}` : key;
+  if (val === null || val === undefined) {
+    warnings.push({ msg: `Key '${full}' is null.`, key: full, fix: `Set a value for '${full}' or remove it.` });
+  } else if (val === '') {
+    warnings.push({ msg: `Key '${full}' is an empty string.`, key: full, fix: `Provide a value or use null explicitly.` });
+  }
+  if (isSensitive(String(key))) {
+    const insecure = ['', null, undefined, 'changeme', 'password', 'secret', '123456', 'admin', 'placeholder'];
+    if (insecure.includes(val)) {
+      errors.push({ msg: `Sensitive key '${full}' has an insecure or empty value.`, key: full,
+                    fix: `Set a strong, unique value. Never use placeholders in production.` });
+    } else if (typeof val === 'string' && val.length < 12) {
+      warnings.push({ msg: `Sensitive key '${full}' value looks too short (< 12 chars).`, key: full,
+                      fix: `Use a longer, randomly generated secret.` });
+    }
+  }
+}
+
+function walkObj(obj, errors, warnings, path = '') {
+  if (typeof obj !== 'object' || obj === null) return;
+  if (Array.isArray(obj)) {
+    obj.forEach((item, i) => {
+      if (item === null || item === '') {
+        warnings.push({ msg: `Empty/null item in list at index ${i}${path ? ' of ' + path : ''}.`, fix: 'Remove or fill the empty list entry.' });
+      }
+      if (typeof item === 'object') walkObj(item, errors, warnings, `${path}[${i}]`);
+    });
+    return;
+  }
+  for (const [k, v] of Object.entries(obj)) {
+    const full = path ? `${path}.${k}` : k;
+    if (k !== k.trim()) {
+      errors.push({ msg: `Key '${full}' has leading/trailing whitespace.`, key: full, fix: 'Remove spaces around the key name.' });
+    }
+    checkVal(k, v, path, errors, warnings);
+    if (typeof v === 'object' && v !== null) walkObj(v, errors, warnings, full);
+  }
+}
+
+function validateJSON(content) {
+  const errors = [], warnings = [], infos = [];
+  let data = null;
+  try {
+    data = JSON.parse(content);
+  } catch(e) {
+    const m = e.message.match(/line (\d+)/i);
+    errors.push({ msg: `JSON syntax error: ${e.message}`, line: m ? parseInt(m[1]) : null,
+                  fix: 'Check for missing commas, brackets, or quote marks.' });
+    return { errors, warnings, infos, data };
+  }
+  if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
+    infos.push(`${Object.keys(data).length} top-level keys`);
+    walkObj(data, errors, warnings);
+  } else {
+    warnings.push({ msg: 'Top level is not an object — unusual for config files.' });
+  }
+  return { errors, warnings, infos, data };
+}
+
+function validateYAML(content) {
+  const errors = [], warnings = [], infos = [];
+  let data = null;
+  // Check for tabs
+  content.split('\n').forEach((line, i) => {
+    if (/^\t/.test(line)) errors.push({ msg: `Tab character on line ${i+1} — YAML requires spaces.`, line: i+1, fix: 'Replace tabs with spaces.' });
+  });
+  // Simple YAML parser fallback (basic key: value, nested via indent)
+  // For a web app, we'll do a best-effort parse
+  try {
+    data = simpleYAMLParse(content);
+    if (data && typeof data === 'object') {
+      infos.push(`${Object.keys(data).length} top-level keys`);
+      walkObj(data, errors, warnings);
+    }
+  } catch(e) {
+    errors.push({ msg: `YAML parse error: ${e.message}`, fix: 'Check indentation and special characters.' });
+  }
+  return { errors, warnings, infos, data };
+}
+
+// Simple YAML parser for web (no external lib)
+function simpleYAMLParse(text) {
+  const lines = text.split('\n');
+  const root = {};
+  const stack = [{ indent: -1, obj: root }];
+
+  for (let raw of lines) {
+    if (!raw.trim() || raw.trim().startsWith('#')) continue;
+    const indent = raw.search(/\S/);
+    const line = raw.trim();
+
+    // Pop stack to right level
+    while (stack.length > 1 && stack[stack.length - 1].indent >= indent) stack.pop();
+    const parent = stack[stack.length - 1].obj;
+
+    if (line.startsWith('- ')) {
+      // List item
+      const key = stack[stack.length - 1].listKey;
+      if (key && Array.isArray(parent[key])) {
+        const val = line.slice(2).trim();
+        parent[key].push(val === '' ? null : val);
+      }
+    } else if (line.startsWith('-') && line.length === 1) {
+      const key = stack[stack.length - 1].listKey;
+      if (key && Array.isArray(parent[key])) parent[key].push(null);
+    } else if (line.includes(':')) {
+      const colonIdx = line.indexOf(':');
+      const key = line.slice(0, colonIdx).trim();
+      const valRaw = line.slice(colonIdx + 1).trim();
+
+      if (valRaw === '' || valRaw === null) {
+        // Could be nested object or null
+        parent[key] = null;
+        const newObj = {};
+        parent[key] = newObj;
+        stack.push({ indent, obj: newObj, listKey: null });
+      } else if (valRaw === 'null' || valRaw === '~') {
+        parent[key] = null;
+      } else if (valRaw === 'true') {
+        parent[key] = true;
+      } else if (valRaw === 'false') {
+        parent[key] = false;
+      } else if (!isNaN(valRaw)) {
+        parent[key] = Number(valRaw);
+      } else if (valRaw.startsWith('[')) {
+        parent[key] = [];
+      } else {
+        parent[key] = valRaw.replace(/^["']|["']$/g, '');
+      }
+    }
+  }
+  return root;
+}
+
+function validateTOML(content) {
+  const errors = [], warnings = [], infos = [];
+  // Basic TOML checks
+  const lines = content.split('\n');
+  const sections = {};
+  let currentSection = '_root';
+  sections[currentSection] = {};
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line || line.startsWith('#')) continue;
+    if (line.startsWith('[')) {
+      const match = line.match(/^\[([^\]]+)\]/);
+      if (match) { currentSection = match[1]; sections[currentSection] = {}; }
+      else errors.push({ msg: `Line ${i+1}: Malformed section header.`, line: i+1, fix: 'Check bracket syntax: [section_name]' });
+    } else if (line.includes('=')) {
+      const [k, ...rest] = line.split('=');
+      const key = k.trim();
+      const val = rest.join('=').trim().replace(/^["']|["']$/g, '');
+      if (!val) warnings.push({ msg: `Key '${currentSection}.${key}' is empty.`, key: `${currentSection}.${key}` });
+      if (isSensitive(key)) checkVal(key, val, currentSection, errors, warnings);
+      sections[currentSection][key] = val;
+    } else {
+      errors.push({ msg: `Line ${i+1}: Unexpected content: '${line}'`, line: i+1, fix: 'Use key = value format.' });
+    }
+  }
+  infos.push(`${Object.keys(sections).length} section(s)`);
+  return { errors, warnings, infos, data: sections };
+}
+
+function validateENV(content) {
+  const errors = [], warnings = [], infos = [];
+  const seen = {};
+  const data = {};
+  const lines = content.split('\n');
+
+  lines.forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) return;
+    if (!line.includes('=')) {
+      errors.push({ msg: `Line ${i+1}: '${line}' — missing '=' sign.`, line: i+1, fix: 'Format: KEY=value' });
+      return;
+    }
+    const eqIdx = line.indexOf('=');
+    const key = line.slice(0, eqIdx).trim();
+    const val = line.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
+
+    if (!key) { errors.push({ msg: `Line ${i+1}: Empty key.`, line: i+1 }); return; }
+    if (/\s/.test(key)) errors.push({ msg: `Line ${i+1}: Key '${key}' contains spaces.`, line: i+1, key, fix: 'Use underscores: MY_KEY=value' });
+    if (key !== key.toUpperCase()) warnings.push({ msg: `Line ${i+1}: '${key}' should be ALL_CAPS.`, line: i+1, key, fix: `Rename to '${key.toUpperCase()}'` });
+    if (!val) warnings.push({ msg: `Line ${i+1}: '${key}' has no value.`, line: i+1, key, fix: `Set ${key}=your_value` });
+    if (key in seen) errors.push({ msg: `Line ${i+1}: Duplicate key '${key}' (first on line ${seen[key]}).`, line: i+1, key, fix: 'Remove one of the duplicate entries.' });
+    else seen[key] = i + 1;
+    if (isSensitive(key)) checkVal(key, val, '', errors, warnings);
+    data[key] = val;
+  });
+  infos.push(`${Object.keys(data).length} variables`);
+  return { errors, warnings, infos, data };
+}
+
+function validateINI(content) {
+  const errors = [], warnings = [], infos = [];
+  const lines = content.split('\n');
+  let section = 'global';
+  const data = {};
+
+  lines.forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line || line.startsWith(';') || line.startsWith('#')) return;
+    if (line.startsWith('[')) {
+      const m = line.match(/^\[([^\]]+)\]/);
+      if (m) { section = m[1]; data[section] = {}; }
+      else errors.push({ msg: `Line ${i+1}: Malformed section.`, line: i+1 });
+    } else if (line.includes('=')) {
+      const [k, ...rest] = line.split('=');
+      const key = k.trim(), val = rest.join('=').trim();
+      if (!val) warnings.push({ msg: `Key '${section}.${key}' is empty.`, key: `${section}.${key}` });
+      if (isSensitive(key)) checkVal(key, val, section, errors, warnings);
+      if (!data[section]) data[section] = {};
+      data[section][key] = val;
+    } else {
+      errors.push({ msg: `Line ${i+1}: '${line}' not recognized.`, line: i+1, fix: 'Use [section] or key=value format.' });
+    }
+  });
+  infos.push(`${Object.keys(data).length} section(s)`);
+  return { errors, warnings, infos, data };
+}
+
+function autoDetect(content) {
+  const t = content.trim();
+  if (t.startsWith('{') || t.startsWith('[')) return 'json';
+  if (/^\[[\w\-\.]+\]/.test(t)) return 'ini';
+  if (/^\w+\s*=\s*/.test(t) && !t.includes(':')) return 'env';
+  if (t.includes(':') && !t.includes('{')) return 'yaml';
+  return 'yaml';
+}
+
+function validate(content, type, filename) {
+  const detectedType = type === 'auto' ? autoDetect(content) : type;
+  const fn = {
+    json: validateJSON,
+    yaml: validateYAML,
+    toml: validateTOML,
+    env:  validateENV,
+    ini:  validateINI,
+  }[detectedType] || validateYAML;
+
+  const result = fn(content);
+  result.type = type === 'auto' ? `${detectedType.toUpperCase()} (auto-detected)` : detectedType.toUpperCase();
+  result.filename = filename;
+  result.lines = content.split('\n').length;
+  result.chars = content.length;
+
+  const score = Math.max(0, 100 - result.errors.length * 20 - result.warnings.length * 5);
+  result.score = score;
+  result.grade = score === 100 ? 'A+' : score >= 80 ? 'B' : score >= 60 ? 'C' : score >= 40 ? 'D' : 'F';
+  result.passed = result.errors.length === 0;
+  return result;
+}
+
+// ── Render ─────────────────────────────────────
+function scoreColor(score) {
+  if (score === 100) return 'var(--accent)';
+  if (score >= 80)   return '#7fff6a';
+  if (score >= 60)   return 'var(--warn)';
+  return 'var(--err)';
+}
+
+function renderResult(r) {
+  const circumference = 2 * Math.PI * 32;
+  const offset = circumference - (r.score / 100) * circumference;
+  const color = scoreColor(r.score);
+
+  const gradeColors = { 'A+':'var(--accent)', B:'#7fff6a', C:'var(--warn)', D:'#ff8040', F:'var(--err)' };
+
+  let html = `
+    <div class="results-scroll">
+    <div class="score-block">
+      <div class="score-ring-wrap">
+        <svg viewBox="0 0 80 80">
+          <circle class="track" cx="40" cy="40" r="32"/>
+          <circle class="fill" cx="40" cy="40" r="32"
+            stroke="${color}"
+            stroke-dasharray="${circumference}"
+            stroke-dashoffset="${offset}"/>
+        </svg>
+        <div class="score-center">
+          <div class="score-num">${r.score}</div>
+          <div class="score-grade" style="color:${gradeColors[r.grade]}">${r.grade}</div>
+        </div>
+      </div>
+      <div class="score-details">
+        <div class="score-filename" title="${r.filename}">${r.filename}</div>
+        <div class="score-meta">
+          ${r.type} · ${r.lines} lines · ${r.chars} chars<br>
+          ${(r.infos||[]).join(' · ')}
+        </div>
+        <div class="status-badge ${r.passed ? 'status-pass' : 'status-fail'}">
+          ${r.passed ? '✓ PASSED' : '✗ FAILED'}
+        </div>
+      </div>
+    </div>`;
+
+  if (!r.errors.length && !r.warnings.length) {
+    html += `<div class="all-clear">
+      <div class="all-clear-icon">🎉</div>
+      <h3>All Clear!</h3>
+      <p>No errors or warnings found.<br>Your config looks good.</p>
+    </div>`;
+  } else {
+    html += `<div class="issues-list">`;
+
+    if (r.errors.length) {
+      html += `<div class="issue-section-title">❌ Errors — ${r.errors.length} must fix</div>`;
+      r.errors.forEach((e, i) => {
+        html += `<div class="issue-item error" style="animation-delay:${i*0.06}s">
+          <div class="issue-msg">${e.msg}</div>
+          ${e.line ? `<div class="issue-loc">Line ${e.line}${e.key ? ' · ' + e.key : ''}</div>` : ''}
+          ${e.fix  ? `<div class="issue-fix">${e.fix}</div>` : ''}
+        </div>`;
+      });
+    }
+
+    if (r.warnings.length) {
+      html += `<div class="issue-section-title">⚠️ Warnings — ${r.warnings.length} to review</div>`;
+      r.warnings.forEach((w, i) => {
+        html += `<div class="issue-item warning" style="animation-delay:${(r.errors.length + i)*0.06}s">
+          <div class="issue-msg">${w.msg}</div>
+          ${w.line ? `<div class="issue-loc">Line ${w.line}${w.key ? ' · ' + w.key : ''}</div>` : ''}
+          ${w.fix  ? `<div class="issue-fix">${w.fix}</div>` : ''}
+        </div>`;
+      });
+    }
+
+    html += `</div>`;
+  }
+
+  html += `</div>`;
+  return html;
+}
+
+// ── Run ────────────────────────────────────────
+let lastResult = null;
+
+function runValidation() {
+  const content = document.getElementById('pasteInput').value.trim();
+  if (!content) {
+    alert('Please paste some config content or upload a file first.');
+    return;
+  }
+  const r = validate(content, selectedType, currentFilename);
+  lastResult = r;
+
+  // Update stats
+  sessionStats.validated++;
+  sessionStats.errors += r.errors.length;
+  sessionStats.warnings += r.warnings.length;
+  sessionStats.lastScore = r.score;
+  updateStats();
+
+  document.getElementById('resultArea').innerHTML = renderResult(r);
+  document.getElementById('exportBtn').style.display = 'block';
+}
+
+function updateStats() {
+  document.getElementById('stat-validated').textContent = sessionStats.validated;
+  document.getElementById('stat-errors').textContent    = sessionStats.errors;
+  document.getElementById('stat-warnings').textContent  = sessionStats.warnings;
+  document.getElementById('stat-score').textContent     = sessionStats.lastScore !== null ? sessionStats.lastScore : '—';
+}
+
+function clearAll() {
+  document.getElementById('pasteInput').value = '';
+  currentFilename = 'pasted-config';
+  document.getElementById('resultArea').innerHTML = `
+    <div class="result-empty">
+      <div class="icon">🔍</div>
+      <p>Paste a config or drop a file,<br>then click <strong>Run Validator</strong></p>
+    </div>`;
+  document.getElementById('exportBtn').style.display = 'none';
+  lastResult = null;
+}
+
+function exportReport() {
+  if (!lastResult) return;
+  const r = lastResult;
+  const ts = new Date().toLocaleString();
+  let text = `Zero-Shot Config Validator Report\nGenerated: ${ts}\n${'='.repeat(55)}\n\n`;
+  text += `File  : ${r.filename}\nType  : ${r.type}\nScore : ${r.score}/100 (Grade: ${r.grade})\nResult: ${r.passed ? 'PASSED' : 'FAILED'}\n`;
+  if (r.errors.length) {
+    text += `\nErrors (${r.errors.length}):\n`;
+    r.errors.forEach(e => { text += `  - ${e.line ? '[L'+e.line+'] ' : ''}${e.msg}\n`; if (e.fix) text += `    Fix: ${e.fix}\n`; });
+  }
+  if (r.warnings.length) {
+    text += `\nWarnings (${r.warnings.length}):\n`;
+    r.warnings.forEach(w => { text += `  - ${w.line ? '[L'+w.line+'] ' : ''}${w.msg}\n`; if (w.fix) text += `    Fix: ${w.fix}\n`; });
+  }
+  const blob = new Blob([text], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `validation_report_${r.filename.replace(/[^a-z0-9]/gi,'_')}.txt`;
+  a.click();
+}
+
+// Keyboard shortcut
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') runValidation();
+});
+</script>
+</body>
+</html>
